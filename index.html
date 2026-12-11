@@ -3384,13 +3384,12 @@ resultado.classList.remove("oculto");
 
 
     
-    function consultarEstadoLlavero(codigo) {
+    function consultarEstadoLlavero(codigo, respuestaDirecta) {
       const callback = "scanpetEstadoRespuesta";
 
-      window[callback] = function(respuesta) {
-        delete window[callback];
+      function procesarRespuestaEstado(respuesta) {
 
-        if (!respuesta || !respuesta.ok) {
+        if (!respuesta || (!respuesta.ok && !respuesta.estado)) {
           mostrarError(
             "No pudimos consultar la placa",
             respuesta && respuesta.mensaje
@@ -3440,14 +3439,15 @@ resultado.classList.remove("oculto");
           return;
         }
 
-const mensajes = {
-  Pendiente: "El registro de esta mascota está en revisión.",
-  Rechazado: "La solicitud de registro de esta mascota no fue aprobada. Comunícate con NexoPaws para obtener más información.",
-  Activo: "Esta placa ya está activada, pero no pudimos cargar su ficha.",
-  Bloqueado: "Esta placa está bloqueada. Contacta con NexoPaws.",
-  Baja: "Si necesitas más información sobre este estado, comunícate con NexoPaws.",
-  NoEncontrado: "No se encontró esta placa."
-};
+        const mensajes = {
+          Pendiente: "El registro de esta mascota está en revisión.",
+          Rechazado: "La solicitud de registro de esta mascota no fue aprobada. Comunícate con NexoPaws para obtener más información.",
+          Activo: "Esta placa ya está activada, pero no pudimos cargar su ficha.",
+          Bloqueado: "Esta placa está bloqueada. Contacta con NexoPaws.",
+          Baja: "Si necesitas más información sobre este estado, comunícate con NexoPaws.",
+          NoEncontrado: "No se encontró esta placa."
+        };
+
         const titulosEstado = {
           Pendiente: "El registro de esta mascota está en revisión.",
           Rechazado: "La solicitud no fue aprobada",
@@ -3466,6 +3466,18 @@ const mensajes = {
                "No fue posible consultar la placa."),
           respuesta.estado
         );
+      }
+
+      // Si el estado ya llegó en la consulta principal, procesarlo sin otra petición.
+      if (respuestaDirecta) {
+        procesarRespuestaEstado(respuestaDirecta);
+        return;
+      }
+
+      // Mantener la consulta independiente como respaldo para otros usos.
+      window[callback] = function(respuesta) {
+        delete window[callback];
+        procesarRespuestaEstado(respuesta);
       };
 
       const scriptEstado = document.createElement("script");
@@ -3489,8 +3501,7 @@ const mensajes = {
     }
 
 
-    
-async function prepararFotoScanPet(archivo) {
+    async function prepararFotoScanPet(archivo) {
   if (!archivo) return null;
 
   const tiposPermitidos = [
@@ -3777,7 +3788,11 @@ botonConfirmarEnvio.addEventListener("click", function() {
       window.scanpetRespuesta = function(respuesta) {
         if (respuesta && respuesta.ok && respuesta.mascota) {
           mostrarMascota(respuesta);
+        } else if (respuesta && respuesta.estado) {
+          // El backend ya devolvió el estado: no se realiza una segunda consulta.
+          consultarEstadoLlavero(codigo, respuesta);
         } else {
+          // Respaldo para respuestas antiguas o incompletas.
           consultarEstadoLlavero(codigo);
         }
 
